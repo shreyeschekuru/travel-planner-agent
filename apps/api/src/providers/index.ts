@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { providerModes, type Config, type ProviderMode } from "../config.js";
-import type { Cache } from "../store/cache.js";
+import { namespaced, type Cache } from "../store/cache.js";
 import type { RedisClient } from "../store/redis.js";
 import { SearchService, type SearchProviders } from "../search/search.js";
 import { CircuitBreaker } from "./breaker.js";
@@ -94,7 +94,8 @@ export function createProviders(
     }),
     activities: new ViatorActivities({
       http: viatorHttp,
-      cache,
+      // Fixture destination IDs and tags are synthetic; live mode must never read them.
+      cache: modes.activities === "fixture" ? namespaced(cache, "fixture:") : cache,
       apiKey: viatorKey,
       onDropped: dropped("viator"),
     }),

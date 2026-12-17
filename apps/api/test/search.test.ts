@@ -53,6 +53,14 @@ describe("SearchService", () => {
     expect(r.activities.ok && r.activities.options).toHaveLength(20);
   });
 
+  it("keeps fixture-mode Viator lookups out of the live cache", async () => {
+    const { search } = service();
+    await search.search(base);
+    expect(await redis().exists("cache:fixture:viator:dest:paris-fr")).toBe(1);
+    expect(await redis().exists("cache:fixture:viator:tags")).toBe(1);
+    expect(await redis().keys("cache:viator:*")).toEqual([]);
+  });
+
   it("serves a repeat search from the cache with zero provider calls", async () => {
     const { search, calls } = service();
     await search.search(base);

@@ -8,6 +8,11 @@ import type { ResilientHttp } from "./resilience.js";
 export const VIATOR_API = "https://api.viator.com/partner";
 export const ACTIVITIES_LIMIT = 20;
 const LOOKUP_TTL_SECONDS = 7 * 86_400;
+/**
+ * The destination and tag catalogs are whole-catalog downloads (about 1.2 MB and 0.5 MB) that
+ * often take longer than the search budget. They're cached for a week, so allow them longer.
+ */
+export const LOOKUP_TIMEOUT_MS = 10_000;
 
 export interface ActivitySearchParams {
   city: City;
@@ -152,7 +157,12 @@ export class ViatorActivities implements SearchProvider<ActivitySearchParams> {
     if (cached !== null) return ok(cached);
 
     const res = await this.opts.http.request(
-      { method: "GET", url: `${VIATOR_API}/destinations`, headers: this.headers() },
+      {
+        method: "GET",
+        url: `${VIATOR_API}/destinations`,
+        headers: this.headers(),
+        timeoutMs: LOOKUP_TIMEOUT_MS,
+      },
       signal,
     );
     if (!res.ok) return res;
@@ -177,7 +187,12 @@ export class ViatorActivities implements SearchProvider<ActivitySearchParams> {
     if (cached) return ok(new Map(cached));
 
     const res = await this.opts.http.request(
-      { method: "GET", url: `${VIATOR_API}/products/tags`, headers: this.headers() },
+      {
+        method: "GET",
+        url: `${VIATOR_API}/products/tags`,
+        headers: this.headers(),
+        timeoutMs: LOOKUP_TIMEOUT_MS,
+      },
       signal,
     );
     if (!res.ok) return res;

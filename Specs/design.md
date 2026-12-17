@@ -236,7 +236,7 @@ type ProviderError = { kind: "TIMEOUT" | "RATE_LIMIT" | "NOT_FOUND" | "BAD_PAYLO
                        retry_after_ms?: number };
 ```
 - All HTTP goes through a `Transport` (live `fetch`, fixture replay, or recording), wrapped per provider by `ResilientHttp`:
-  - per-attempt timeout: flights 7 s (Duffel `supplier_timeout` 5 s, since airlines answer slowly), hotels 4 s, activities 2.5 s;
+  - per-attempt timeout: flights 7 s (Duffel `supplier_timeout` 5 s, since airlines answer slowly), hotels 4 s, activities 2.5 s (Viator's destination and tag catalog downloads get 10 s, since they're large and cached for 7 days); a request can override its client's timeout;
   - ≤ 1 retry on 429/5xx/network errors with jitter and `retry-after` (retries are skipped when the wait would exceed 1 s); no retry after a timeout;
   - circuit breaker per instance (open after 5 failures in 60 s, one half-open trial after 30 s);
   - shared Redis token bucket per provider, holding 2 s of tokens for bursts.
@@ -247,7 +247,7 @@ type ProviderError = { kind: "TIMEOUT" | "RATE_LIMIT" | "NOT_FOUND" | "BAD_PAYLO
 - Destinations come from a fixed catalog (`packages/schema/src/cities.ts`) holding IATA code and city center. Viator destination IDs and tag names are looked up at runtime and cached 7 days.
 - **Flights with flex dates:** the whole trip shifts by −flex…+flex days (≤ 5 pairs, trip length unchanged). Duffel has no cheapest-date endpoint, so every pair is a full offer request, run in parallel and cached separately. The 3 pairs with the cheapest offers are kept, plus the top 10 flights across them. Hotels are searched for every candidate pair alongside flights and filtered to the kept pairs.
 - **Fixture mode** (`PROVIDER_MODE=fixture`, the default): replays `fixtures/` with dates shifted to the request. See `fixtures/README.md`.
-  - In fixture mode, `FLIGHTS_MODE`, `HOTELS_MODE` and `ACTIVITIES_MODE` can each be set to `live` to call that provider for real. `PROVIDER_MODE=live` overrides them and makes every provider live. Fixture results are cached under a `fixture:` prefix, so switching a provider to live never serves them.
+  - In fixture mode, `FLIGHTS_MODE`, `HOTELS_MODE` and `ACTIVITIES_MODE` can each be set to `live` to call that provider for real. `PROVIDER_MODE=live` overrides them and makes every provider live. Fixture results, and the Viator destination and tag lookups made in fixture mode, are cached under a `fixture:` prefix, so switching a provider to live never serves them.
 
 ### 5.3 Search cache 🟢
 | Key | TTL |

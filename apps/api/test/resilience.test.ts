@@ -36,7 +36,12 @@ function setup(
     sleep: async (ms) => void sleeps.push(ms),
     random: () => 0.5,
   });
-  const call = () => http.request({ method: "GET", url: "https://api.duffel.com/x" });
+  const call = (timeoutMs?: number) =>
+    http.request({
+      method: "GET",
+      url: "https://api.duffel.com/x",
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
   return { transport, sleeps, call };
 }
 
@@ -45,6 +50,14 @@ describe("ResilientHttp", () => {
     const { transport, call } = setup(["hang"]);
     expect(await call()).toMatchObject({ ok: false, error: { kind: "TIMEOUT" } });
     expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a request override the client's timeout", async () => {
+    const { call } = setup(["hang"]);
+    const started = Date.now();
+    expect(await call(200)).toMatchObject({ ok: false, error: { kind: "TIMEOUT" } });
+    // The client default is 50 ms; the request asked for 200 ms.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190);
   });
 
   it("retries a 5xx once, with jitter", async () => {

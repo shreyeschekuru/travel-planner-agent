@@ -4,6 +4,8 @@ export interface HttpRequest {
   headers?: Record<string, string>;
   /** Sent as JSON. */
   body?: unknown;
+  /** Per-attempt timeout for this request, overriding the client's default. Not sent. */
+  timeoutMs?: number;
 }
 
 export interface HttpResponse {

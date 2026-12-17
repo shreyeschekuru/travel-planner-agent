@@ -122,7 +122,7 @@ export class ResilientHttp {
   }
 
   private async attempt(req: HttpRequest, signal?: AbortSignal): Promise<Attempt> {
-    const timeout = AbortSignal.timeout(this.opts.timeoutMs);
+    const timeout = AbortSignal.timeout(req.timeoutMs ?? this.opts.timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
       // Race against the signal too, in case a transport ignores it.

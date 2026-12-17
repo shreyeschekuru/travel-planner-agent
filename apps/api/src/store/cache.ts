@@ -4,6 +4,14 @@ import type { RedisClient } from "./redis.js";
 
 export type JsonCache = Pick<Cache, "getJson" | "setJson">;
 
+/** A view of `cache` whose names all start with `prefix`. */
+export function namespaced(cache: JsonCache, prefix: string): JsonCache {
+  return {
+    getJson: (name) => cache.getJson(`${prefix}${name}`),
+    setJson: (name, value, ttlSeconds) => cache.setJson(`${prefix}${name}`, value, ttlSeconds),
+  };
+}
+
 /** JSON cache with TTL, plus option-by-ID storage so sessions can hold IDs only. */
 export class Cache {
   constructor(private readonly redis: RedisClient) {}
