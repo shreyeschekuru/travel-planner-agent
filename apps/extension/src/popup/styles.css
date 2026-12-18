@@ -199,25 +199,6 @@ fieldset {
   padding: 0;
   margin: 0 0 10px;
 }
-.flex {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.flex legend {
-  width: 100%;
-}
-.radio {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 400;
-  font-size: 14px;
-}
-.radio input {
-  width: auto;
-}
 .chips {
   display: flex;
   flex-wrap: wrap;

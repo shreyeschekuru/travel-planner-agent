@@ -131,7 +131,6 @@ describe("POST /v1/prefetch", () => {
     destination: "lisbon-pt",
     departure_date: inDays(40),
     return_date: inDays(45),
-    date_flex_days: 0,
     travelers: 2,
   });
 
@@ -145,7 +144,7 @@ describe("POST /v1/prefetch", () => {
     });
   }
 
-  it("returns 202 and warms the flight and hotel caches", async () => {
+  it("returns 202 and warms the flight, hotel and activity caches", async () => {
     const res = await prefetch(trip());
     expect(res.statusCode).toBe(202);
     await deps.search.idle();
@@ -158,7 +157,7 @@ describe("POST /v1/prefetch", () => {
     );
     expect(flights).toHaveLength(10);
     expect(hotels).toHaveLength(10);
-    expect(await deps.cache.getJson("fixture:activities:lisbon-pt")).toBeNull();
+    expect(await deps.cache.getJson("fixture:activities:lisbon-pt")).toHaveLength(20);
   });
 
   it("warms once for identical requests", async () => {

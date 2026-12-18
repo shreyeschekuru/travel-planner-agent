@@ -30,7 +30,6 @@ export function loadParseDeltaEval(now = new Date()) {
     destination: "lisbon-pt",
     departure_date: depart,
     return_date: addDays(depart, file.trip.nights),
-    date_flex_days: 0,
     budget_usd: file.trip.budget_usd,
     travelers: file.trip.travelers,
     preferences: file.trip.preferences as Constraints["activities"]["interests"],

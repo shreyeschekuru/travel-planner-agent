@@ -75,7 +75,6 @@ export function searchRequest(s: SessionRecord): SearchRequest {
     destination: s.config.destination,
     depart: s.constraints.dates.depart,
     return: s.constraints.dates.return,
-    flex_days: s.constraints.dates.flex_days,
     travelers: s.constraints.travelers,
   };
 }
@@ -231,7 +230,6 @@ export class SessionRunner {
         cityName: city.name,
         depart: req.depart,
         return: req.return,
-        flexDays: req.flex_days,
         travelers: req.travelers,
       };
       // Provider details go to the logs; clients get a message naming the cause.

@@ -16,7 +16,6 @@ export const PrefetchRequest = z.object({
   destination: CityId,
   departure_date: ISODate,
   return_date: ISODate,
-  date_flex_days: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   travelers: z.number().int().min(1).max(MAX_TRAVELERS),
 });
 export type PrefetchRequest = z.infer<typeof PrefetchRequest>;

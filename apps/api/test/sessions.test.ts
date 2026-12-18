@@ -79,7 +79,6 @@ const trip = (o: Partial<VacationConfig> = {}): VacationConfig => ({
   destination: "lisbon-pt",
   departure_date: inDays(40),
   return_date: inDays(45),
-  date_flex_days: 0,
   budget_usd: 4000,
   travelers: 2,
   preferences: ["food", "museums"],

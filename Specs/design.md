@@ -88,11 +88,11 @@ travellite/
 
 ```
 [typing] origin+destination+dates valid ──debounce 800ms──▶ POST /v1/prefetch
-                                                           warm flight + hotel caches
+                                                           warm flight + hotel + activity caches
 [submit] POST /v1/sessions ─▶ {session_id, stream_url}
          GET  …/events (SSE)
   1. buildConstraints(config)                    <1 ms
-  2. search(constraints)  ‖ flights (date grid) ‖ hotels (per date pair) ‖ activities
+  2. search(constraints)  ‖ flights ‖ hotels (requested dates) ‖ activities
        emit results / degraded per category
   3. optimize(results, constraints)              <50 ms
        none fit → emit budget_advice, stop
@@ -115,7 +115,6 @@ interface VacationConfig {
   destination: CityId;
   departure_date: ISODate;
   return_date: ISODate;
-  date_flex_days: 0 | 1 | 2;
   budget_usd: number;              // total trip, all travelers
   travelers: number;
   preferences: Preference[];
@@ -123,7 +122,7 @@ interface VacationConfig {
 
 // ---------- Constraints ----------
 interface Constraints {
-  dates: { depart: ISODate; return: ISODate; flex_days: number };
+  dates: { depart: ISODate; return: ISODate };
   budget: { total_usd: number; tolerance_pct: number };          // default 5
   flight: { max_stops: number; max_price_usd?: number;
             earliest_depart?: HHMM; latest_arrive?: HHMM };
@@ -236,7 +235,7 @@ type ProviderError = { kind: "TIMEOUT" | "RATE_LIMIT" | "NOT_FOUND" | "BAD_PAYLO
                        retry_after_ms?: number };
 ```
 - All HTTP goes through a `Transport` (live `fetch`, fixture replay, or recording), wrapped per provider by `ResilientHttp`:
-  - per-attempt timeout: flights 7 s (Duffel `supplier_timeout` 5 s, since airlines answer slowly), hotels 4 s, activities 2.5 s (Viator's destination and tag catalog downloads get 10 s, since they're large and cached for 7 days); a request can override its client's timeout;
+  - per-attempt timeout: flights 7 s (Duffel `supplier_timeout` 5 s, since airlines answer slowly), hotels 4 s, activities 15 s (Viator's product search and catalog downloads can take several seconds; results are cached and prefetched); a request can override its client's timeout;
   - ≤ 1 retry on 429/5xx/network errors with jitter and `retry-after` (retries are skipped when the wait would exceed 1 s); no retry after a timeout;
   - circuit breaker per instance (open after 5 failures in 60 s, one half-open trial after 30 s);
   - shared Redis token bucket per provider, holding 2 s of tokens for bursts.
@@ -245,7 +244,7 @@ type ProviderError = { kind: "TIMEOUT" | "RATE_LIMIT" | "NOT_FOUND" | "BAD_PAYLO
 - Normalization sets `price_basis` (flights and hotels `total`, activities `per_person`) and converts prices to USD.
 - Booking URLs must be https on an allowlisted host (`www.google.com`, `www.viator.com`). Duffel has no consumer booking page, so flights and hotels link to a Google Flights / Google Hotels search. **Open decision before launch:** keep these, or book through Duffel (which would make Travellite a seller, against the "never books" requirement).
 - Destinations come from a fixed catalog (`packages/schema/src/cities.ts`) holding IATA code and city center. Viator destination IDs and tag names are looked up at runtime and cached 7 days.
-- **Flights with flex dates:** the whole trip shifts by −flex…+flex days (≤ 5 pairs, trip length unchanged). Duffel has no cheapest-date endpoint, so every pair is a full offer request, run in parallel and cached separately. The 3 pairs with the cheapest offers are kept, plus the top 10 flights across them. Hotels are searched for every candidate pair alongside flights and filtered to the kept pairs.
+- **Exact dates:** a search covers only the requested departure and return dates: one flight offer request and one hotel search, run in parallel with activities. Flexible dates are deferred. The "a day earlier/later" refine chips move the whole trip, and the new dates are again searched as a single pair.
 - **Fixture mode** (`PROVIDER_MODE=fixture`, the default): replays `fixtures/` with dates shifted to the request. See `fixtures/README.md`.
   - In fixture mode, `FLIGHTS_MODE`, `HOTELS_MODE` and `ACTIVITIES_MODE` can each be set to `live` to call that provider for real. `PROVIDER_MODE=live` overrides them and makes every provider live. Fixture results, and the Viator destination and tag lookups made in fixture mode, are cached under a `fixture:` prefix, so switching a provider to live never serves them.
 
@@ -258,7 +257,7 @@ type ProviderError = { kind: "TIMEOUT" | "RATE_LIMIT" | "NOT_FOUND" | "BAD_PAYLO
 | `option:{id}` | max of the above |
 
 ### 5.4 Joint optimizer 🟢
-**Input:** ≤ 10 flights (across date pairs), ≤ 10 hotels per date pair, ≤ 20 activities.
+**Input:** ≤ 10 flights and ≤ 10 hotels for the requested dates, ≤ 20 activities.
 
 **Totals** (code only):
 ```
@@ -284,7 +283,7 @@ total_usd      = flight_total + hotel_total + activity_total
 - `upgrade` = max `score`
 - Drop duplicates (same flight and hotel); return 2–3.
 
-**No fit:** return `BudgetAdvice` (cheapest total, the category that drives it, nearest fitting date pair from the cached grid).
+**No fit:** return `BudgetAdvice` (cheapest total, the category that drives it, nearest fitting date pair from the cached grid). The grid reads only the cache, never providers, so it can only suggest dates an earlier search already covered, such as after a date-shift chip.
 
 ### 5.5 LLM client 🟢
 - Anthropic TypeScript SDK; model `claude-haiku-5-5`; `output_config.effort: "low"`.
@@ -349,7 +348,7 @@ All routes: `Authorization: Bearer <install_token>`, JSON schema validation, per
 | Method & path | Body | Response |
 |---|---|---|
 | `POST /v1/install` | `{extension_version}` | `{install_token}` (signed, rotatable) |
-| `POST /v1/prefetch` | `{origin, destination, departure_date, return_date, date_flex_days, travelers}` | `202` |
+| `POST /v1/prefetch` | `{origin, destination, departure_date, return_date, travelers}` | `202` |
 | `POST /v1/sessions` | `VacationConfig` | `201 {session_id, stream_url}` |
 | `GET /v1/sessions/:id/events` | — (SSE, `Last-Event-ID`) | event stream |
 | `POST /v1/sessions/:id/refine` | `{chip: RefineChip} \| {text: string ≤200}` | `202` |
@@ -413,6 +412,7 @@ Session routes return `404` unless the session's `install_id` matches the token.
 - Span tags: `cache_hit`, `degraded`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cost_usd`.
 - Metrics (OpenTelemetry → dashboard): p50/p95 per stage, cost/session, spend vs cap, cache hit rates, provider error rates and breaker state, refinements/session, selection rate by label.
 - Redaction: no destination + dates + install ID together in traces; user free text hashed.
+- Provider call log: every provider HTTP attempt logs `provider call` with provider, mode (fixture/live), method, URL path, attempt, outcome, status and `ms`. Info level; warn when it fails, times out or takes over 5 s. Never headers, query strings or bodies.
 
 ## 10. Testing Strategy 🟢
 

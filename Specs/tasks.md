@@ -25,7 +25,7 @@ M0  Foundation
 └─ T0.6 [x] LLM client wrapper                    M
 M1  Search
 ├─ T1.1 [x] Provider interface + resilience       M
-├─ T1.2 [~] Flights adapter (flex dates)          L
+├─ T1.2 [~] Flights adapter                       L
 ├─ T1.3 [~] Hotels adapter                        M
 ├─ T1.4 [~] Activities adapter                    M
 ├─ T1.5 [x] Search cache + prefetch endpoint      M
@@ -175,16 +175,14 @@ FULL STATUS: 0/19
 ✓ Tests: timeout, retry once, breaker open/half-open, bad payload
 ```
 
-### T1.2: Flights adapter (flex dates) 🟢
+### T1.2: Flights adapter 🟢
 **Effort:** L · **Depends on:** T1.1
 ```
 ✓ Provider: Duffel (Amadeus Self-Service shut down 2026-07-17). Static bearer token,
   so no OAuth caching; Node fetch keeps connections alive
-✓ Flex: the whole trip shifts ±flex_days (≤5 pairs, searched in parallel); best 3
-  pairs kept by cheapest offer. Duffel has no cheapest-date endpoint, so each pair
-  is a full offer request
+✓ Exact dates: one offer request for the requested date pair (flexible dates deferred)
 ✓ Option with FlightAttrs (airport-local times), price_basis "total"
-✓ Sorted, top 10 across date pairs
+✓ Sorted, top 10 by price
 ✓ Fixture tests: normal, no results, invalid IATA, 429
 ☐ Live recording with a Duffel test token; confirm response shape matches
 ```
@@ -391,7 +389,7 @@ FULL STATUS: 0/19
 ### T5.2: Eval suite in CI 🟢
 **Effort:** L · **Depends on:** T2.4, T3.2, T1.6
 ```
-✓ ~30 scenarios from fixtures (incl. budget breach, degraded, flex dates)
+✓ ~30 scenarios from fixtures (incl. budget breach, degraded, date shifts)
 ✓ Graders: optimizer correctness (code), explanation schema validity (code),
   groundedness (LLM judge with a written rubric), delta parsing accuracy (code)
 ✓ Runs on every change to prompts, schemas, optimizer weights or model
@@ -661,7 +659,7 @@ The LLM client lands here because it is infrastructure; commits 3 and 5 only add
 **Branch:** `m1-search` · **Tasks:** T1.1, T1.2, T1.3, T1.4, T1.5, T1.6
 ```
 Includes: SearchProvider interface, resilience (timeout, retry, breaker, shared token
-bucket), flights adapter with flex dates, hotels + activities adapters, search cache,
+bucket), flights adapter, hotels + activities adapters, search cache,
 prefetch endpoint, fixture recorder
 Done when:
 ✓ Adapter tests pass on recorded fixtures

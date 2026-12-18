@@ -13,7 +13,6 @@ const base: SearchRequest = {
   destination: "paris-fr",
   depart: "2027-03-10",
   return: "2027-03-15",
-  flex_days: 0,
   travelers: 2,
 };
 
@@ -71,16 +70,17 @@ describe("SearchService", () => {
     expect(again.hotels).toMatchObject({ ok: true, cached: true });
   });
 
-  it("makes zero flight or hotel calls for a session after prefetch", async () => {
+  it("makes zero provider calls for a session after prefetch", async () => {
     const { search, calls, count } = service();
-    await search.prefetch({ ...base, flex_days: 1 });
-    expect(count("flights")).toBe(3);
-    expect(count("hotels")).toBe(3);
+    await search.prefetch(base);
+    expect(count("flights")).toBe(1);
+    expect(count("hotels")).toBe(1);
+    expect(count("activities")).toBe(1);
     calls.length = 0;
-    const r = await search.search({ ...base, flex_days: 1 });
-    expect(count("flights")).toBe(0);
-    expect(count("hotels")).toBe(0);
+    const r = await search.search(base);
+    expect(calls).toEqual([]);
     expect(r.flights).toMatchObject({ ok: true, cached: true });
+    expect(r.activities).toMatchObject({ ok: true, cached: true });
   });
 
   it("stores every option by ID for later link resolution", async () => {
@@ -99,17 +99,28 @@ describe("SearchService", () => {
     expect(count("activities")).toBe(1);
   });
 
-  it("keeps at most 3 date pairs and 10 flights across a flex window", async () => {
+  it("searches only the requested dates", async () => {
     const { search, count } = service();
-    const r = await search.search({ ...base, flex_days: 2 });
-    expect(count("flights")).toBe(5);
-    expect(r.date_pairs).toHaveLength(3);
+    const r = await search.search(base);
+    expect(count("flights")).toBe(1);
+    expect(count("hotels")).toBe(1);
+    expect(r.date_pairs).toEqual([{ depart: base.depart, return: base.return, shift: 0 }]);
     if (!r.flights.ok || !r.hotels.ok) throw new Error("expected results");
     expect(r.flights.options.length).toBeLessThanOrEqual(10);
-    const kept = new Set(r.date_pairs.map((p) => p.depart));
-    expect(r.hotels.options.every((h) => kept.has(h.attrs.checkin))).toBe(true);
-    expect(r.hotels.options).toHaveLength(30);
-    expect(new Set(r.hotels.options.map((h) => h.id)).size).toBe(30);
+    expect(r.flights.options.every((f) => f.attrs.depart_at.startsWith(base.depart))).toBe(true);
+    expect(
+      r.hotels.options.every(
+        (h) => h.attrs.checkin === base.depart && h.attrs.checkout === base.return,
+      ),
+    ).toBe(true);
+  });
+
+  it("finds nothing when the requested dates have passed", async () => {
+    const { search, count } = service();
+    const r = await search.search({ ...base, depart: "2026-10-01", return: "2026-10-05" });
+    expect(r.date_pairs).toEqual([]);
+    expect(r.flights).toMatchObject({ ok: false, error: { kind: "NOT_FOUND" } });
+    expect(count("flights")).toBe(0);
   });
 
   it("reports a degraded category without failing the others", async () => {

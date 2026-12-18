@@ -36,7 +36,6 @@ export async function prefetchRoutes(app: FastifyInstance, deps: Deps) {
             destination: body.destination,
             depart: body.departure_date,
             return: body.return_date,
-            flex_days: body.date_flex_days,
             travelers: body.travelers,
           })
           .catch((err: unknown) => request.log.warn({ err }, "prefetch failed"));

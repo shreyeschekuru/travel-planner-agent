@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CircuitBreaker } from "../src/providers/breaker.js";
 import type { HttpResponse, Transport } from "../src/providers/http.js";
-import { ResilientHttp, retryAfterMs } from "../src/providers/resilience.js";
+import { ResilientHttp, retryAfterMs, type ProviderCall } from "../src/providers/resilience.js";
 import { TokenBucket } from "../src/providers/token-bucket.js";
 import { useRedis } from "./helpers.js";
 
@@ -13,7 +13,7 @@ const res = (status: number, headers: Record<string, string> = {}): HttpResponse
 
 function setup(
   responses: (HttpResponse | "hang" | "throw")[],
-  opts: { breaker?: CircuitBreaker } = {},
+  opts: { breaker?: CircuitBreaker; onCall?: (call: ProviderCall) => void } = {},
 ) {
   const queue = [...responses];
   const transport = vi.fn<Transport>(async (_req, signal) => {
@@ -35,6 +35,7 @@ function setup(
     timeoutMs: 50,
     sleep: async (ms) => void sleeps.push(ms),
     random: () => 0.5,
+    ...(opts.onCall ? { onCall: opts.onCall } : {}),
   });
   const call = (timeoutMs?: number) =>
     http.request({
@@ -50,6 +51,19 @@ describe("ResilientHttp", () => {
     const { transport, call } = setup(["hang"]);
     expect(await call()).toMatchObject({ ok: false, error: { kind: "TIMEOUT" } });
     expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports every attempt's outcome and duration", async () => {
+    const calls: ProviderCall[] = [];
+    const { call } = setup([res(503), "hang"], { onCall: (c) => calls.push(c) });
+    await call();
+    expect(calls).toEqual([
+      expect.objectContaining({ provider: "duffel", method: "GET", path: "/x", attempt: 1 }),
+      expect.objectContaining({ attempt: 2, outcome: "timeout" }),
+    ]);
+    expect(calls[0]).toMatchObject({ outcome: "response", status: 503 });
+    expect(calls[1]!.status).toBeUndefined();
+    expect(calls[1]!.ms).toBeGreaterThanOrEqual(45);
   });
 
   it("lets a request override the client's timeout", async () => {

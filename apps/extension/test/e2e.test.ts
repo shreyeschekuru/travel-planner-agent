@@ -55,7 +55,6 @@ describe.skipIf(!apiBase)("e2e: worker against a running API", () => {
       destination: "lisbon-pt",
       departure_date: inDays(45),
       return_date: inDays(50),
-      date_flex_days: 0,
       budget_usd: 5000,
       travelers: 2,
       preferences: ["food"],

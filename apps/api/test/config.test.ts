@@ -84,7 +84,6 @@ describe("mixed provider modes", () => {
       destination: "lisbon-pt",
       depart,
       return: ret,
-      flex_days: 0,
       travelers: 2,
     });
 

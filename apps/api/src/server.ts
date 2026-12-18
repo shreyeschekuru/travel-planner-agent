@@ -3,11 +3,22 @@ import { loadConfig } from "./config.js";
 import { createDeps } from "./deps.js";
 import { createRedis } from "./store/redis.js";
 
+/** Provider calls slower than this log at warn. */
+const PROVIDER_SLOW_MS = 5000;
+
 const config = loadConfig();
 const redis = createRedis(config.REDIS_URL);
 const deps = createDeps(config, redis, undefined, {
   log: (err, msg) => app.log.error({ err }, msg),
   warn: (data, msg) => app.log.warn(data, msg),
+  providers: {
+    // How long each provider HTTP attempt took. Slow or failed calls log at warn.
+    onCall: (call) => {
+      const ok = call.outcome === "response" && call.status !== undefined && call.status < 400;
+      const slow = call.ms > PROVIDER_SLOW_MS;
+      app.log[ok && !slow ? "info" : "warn"](call, "provider call");
+    },
+  },
 });
 const app = await buildApp(deps, {
   logger: true,

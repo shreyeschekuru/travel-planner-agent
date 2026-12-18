@@ -16,7 +16,6 @@ const config = {
   destination: "paris-fr",
   departure_date: "2026-12-01",
   return_date: "2026-12-07",
-  date_flex_days: 2,
   budget_usd: 3000,
   travelers: 2,
   preferences: ["museums", "food"],
@@ -39,7 +38,6 @@ describe("VacationConfig", () => {
     ["budget too high", { budget_usd: 100_001 }],
     ["unknown preference", { preferences: ["skiing"] }],
     ["duplicate preference", { preferences: ["food", "food"] }],
-    ["bad flex", { date_flex_days: 3 }],
     ["lowercase IATA", { origin: "atl" }],
     ["bad city slug", { destination: "Paris, FR" }],
   ])("rejects %s", (_name, patch) => {

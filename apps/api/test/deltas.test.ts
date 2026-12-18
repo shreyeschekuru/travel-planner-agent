@@ -9,7 +9,6 @@ const base: Constraints = buildConstraints({
   destination: "lisbon-pt",
   departure_date: "2027-03-10",
   return_date: "2027-03-15",
-  date_flex_days: 0,
   budget_usd: 4000,
   travelers: 2,
   preferences: ["food"],

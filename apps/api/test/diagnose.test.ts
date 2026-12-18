@@ -17,7 +17,6 @@ const base = buildConstraints({
   destination: "amsterdam-nl",
   departure_date: "2026-11-15",
   return_date: "2026-11-17",
-  date_flex_days: 0,
   budget_usd: 2000,
   travelers: 2,
   preferences: [],
@@ -27,7 +26,6 @@ const trip: TripContext = {
   cityName: "Amsterdam",
   depart: "2026-11-15",
   return: "2026-11-17",
-  flexDays: 0,
   travelers: 2,
 };
 const with_ = (patch: {
@@ -77,10 +75,9 @@ function hotel(total: number, rating?: number, km?: number): HotelOption {
 }
 
 describe("dateRange", () => {
-  it("formats same-month, cross-month and flexible ranges", () => {
+  it("formats same-month and cross-month ranges", () => {
     expect(dateRange("2026-11-15", "2026-11-17")).toBe("Nov 15–17");
     expect(dateRange("2026-11-30", "2026-12-02")).toBe("Nov 30–Dec 2");
-    expect(dateRange("2026-11-15", "2026-11-17", 2)).toBe("Nov 15–17 (± 2 days)");
   });
 });
 

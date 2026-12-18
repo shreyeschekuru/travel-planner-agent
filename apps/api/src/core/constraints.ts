@@ -12,11 +12,7 @@ export const DEFAULTS = {
 export function buildConstraints(config: VacationConfig): Constraints {
   const relaxed = config.preferences.includes("relaxed_pace");
   return {
-    dates: {
-      depart: config.departure_date,
-      return: config.return_date,
-      flex_days: config.date_flex_days,
-    },
+    dates: { depart: config.departure_date, return: config.return_date },
     budget: { total_usd: config.budget_usd, tolerance_pct: DEFAULTS.tolerance_pct },
     flight: { max_stops: DEFAULTS.max_stops },
     hotel: { min_rating: DEFAULTS.min_rating },

@@ -186,7 +186,6 @@ describe("TripController", () => {
       destination: "lisbon-pt",
       departure_date: "2027-03-10",
       return_date: "2027-03-15",
-      date_flex_days: 0 as const,
       travelers: 2,
     };
     t.controller.prefetch(req);

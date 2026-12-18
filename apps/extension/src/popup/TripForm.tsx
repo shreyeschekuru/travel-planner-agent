@@ -18,7 +18,6 @@ export interface Draft {
   destination: string;
   departure_date: string;
   return_date: string;
-  date_flex_days: 0 | 1 | 2;
   budget_usd: string;
   travelers: string;
   preferences: Preference[];
@@ -32,7 +31,6 @@ export const emptyDraft = (): Draft => ({
   destination: "",
   departure_date: "",
   return_date: "",
-  date_flex_days: 0,
   budget_usd: "",
   travelers: "2",
   preferences: [],
@@ -107,7 +105,6 @@ export function prefetchRequest(d: Draft, now = new Date()): PrefetchRequest | n
     destination: d.destination,
     departure_date: d.departure_date,
     return_date: d.return_date,
-    date_flex_days: d.date_flex_days,
     travelers: Number(d.travelers),
   };
 }
@@ -261,21 +258,6 @@ export function TripForm({
           {fieldError("return_date")}
         </div>
       </div>
-
-      <fieldset className="flex">
-        <legend>Flexible dates</legend>
-        {([0, 1, 2] as const).map((n) => (
-          <label key={n} className="radio">
-            <input
-              type="radio"
-              name={fieldId("flex")}
-              checked={draft.date_flex_days === n}
-              onChange={() => set("date_flex_days", n)}
-            />
-            {n === 0 ? "Exact" : `± ${n} day${n > 1 ? "s" : ""}`}
-          </label>
-        ))}
-      </fieldset>
 
       <div className="row">
         <div className="field">

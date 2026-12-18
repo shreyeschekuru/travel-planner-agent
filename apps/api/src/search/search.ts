@@ -20,8 +20,6 @@ import { datePairs, type DatePair } from "./date-pairs.js";
 
 /** TTLs per design.md §5.3. Options outlive every list that references them. */
 export const TTL_SECONDS = { flight: 15 * 60, hotel: 3600, activity: 86_400, option: 86_400 };
-/** Date pairs kept after comparing flight prices across the flex window. */
-export const KEPT_DATE_PAIRS = 3;
 export const MAX_FLIGHTS = 10;
 
 export interface SearchRequest {
@@ -29,7 +27,6 @@ export interface SearchRequest {
   destination: string;
   depart: string;
   return: string;
-  flex_days: number;
   travelers: number;
 }
 
@@ -38,10 +35,9 @@ export type CategoryResult<O extends Option = Option> =
 
 export interface SearchResults {
   flights: CategoryResult<FlightOption>;
-  /** Hotels for the kept date pairs only. */
   hotels: CategoryResult<HotelOption>;
   activities: CategoryResult<ActivityOption>;
-  /** Date pairs the flights and hotels cover, best first. */
+  /** Date pairs the flights and hotels cover: the requested dates, or none if they're past. */
   date_pairs: DatePair[];
 }
 
@@ -74,8 +70,15 @@ function merge<O extends Option>(units: Unit<O>[]): CategoryResult<O> {
 const shiftOf = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
-const cheapest = (u: Unit<FlightOption>) =>
-  u.ok && u.options.length ? Math.min(...u.options.map((o) => o.price.amount)) : Infinity;
+/** The requested dates as a pair, or null when they've already passed. */
+const requestedPair = (req: SearchRequest, now: Date): DatePair | null =>
+  datePairs(req.depart, req.return, 0, now)[0] ?? null;
+
+function cheapestFlights(r: CategoryResult<FlightOption>): CategoryResult<FlightOption> {
+  if (!r.ok) return r;
+  const options = [...r.options].sort((a, b) => a.price.amount - b.price.amount);
+  return { ...r, options: options.slice(0, MAX_FLIGHTS) };
+}
 
 /**
  * Cache-first search across all three categories. Each cache entry is one provider call,
@@ -98,40 +101,21 @@ export class SearchService {
 
   async search(req: SearchRequest, signal?: AbortSignal): Promise<SearchResults> {
     const city = cityById(req.destination);
-    const pairs = datePairs(req.depart, req.return, req.flex_days, this.now());
-    if (!city || pairs.length === 0) {
+    const pair = requestedPair(req, this.now());
+    if (!city || !pair) {
       return { flights: notFound, hotels: notFound, activities: notFound, date_pairs: [] };
     }
-    // Hotels for every candidate pair run alongside flights, trading a few extra
-    // hotel calls (cached) for not waiting on flights first.
-    const [flightUnits, hotelUnits, activities] = await Promise.all([
-      Promise.all(pairs.map((p) => this.flightUnit(req, city, p, signal))),
-      Promise.all(pairs.map((p) => this.hotelUnit(req, city, p, signal))),
+    // Exact dates only (design.md §5.3): one flight search and one hotel search.
+    const [flights, hotels, activities] = await Promise.all([
+      this.flightUnit(req, city, pair, signal),
+      this.hotelUnit(req, city, pair, signal),
       this.activities(city, signal),
     ]);
-
-    const ranked = pairs
-      .map((pair, i) => ({ pair, flights: flightUnits[i]!, hotels: hotelUnits[i]! }))
-      .sort((a, b) => cheapest(a.flights) - cheapest(b.flights));
-    const flightsOk = ranked.some((r) => r.flights.ok && r.flights.options.length > 0);
-    // Without flights to rank by, keep the requested dates.
-    const kept = flightsOk
-      ? ranked.slice(0, KEPT_DATE_PAIRS)
-      : ranked.filter((r) => r.pair.shift === 0);
-
-    const flights = merge(kept.map((k) => k.flights));
     return {
-      flights: flights.ok
-        ? {
-            ...flights,
-            options: flights.options
-              .sort((a, b) => a.price.amount - b.price.amount)
-              .slice(0, MAX_FLIGHTS),
-          }
-        : flights,
-      hotels: merge(kept.map((k) => k.hotels)),
+      flights: cheapestFlights(merge([flights])),
+      hotels: merge([hotels]),
       activities,
-      date_pairs: kept.map((k) => k.pair),
+      date_pairs: [pair],
     };
   }
 
@@ -159,7 +143,8 @@ export class SearchService {
       const key = `${pair.depart}|${pair.return}`;
       if (!seen.has(key)) seen.set(key, { ...pair, shift: shiftOf(req.depart, pair.depart) });
     }
-    const pairs = seen.size ? [...seen.values()] : datePairs(req.depart, req.return, 0, this.now());
+    const requested = requestedPair(req, this.now());
+    const pairs = seen.size ? [...seen.values()] : requested ? [requested] : [];
     const reused = <O extends Option>(options: O[]): CategoryResult<O> => ({
       ok: true,
       options,
@@ -168,17 +153,9 @@ export class SearchService {
 
     const [flights, hotels, activities] = await Promise.all([
       redo.has("flight")
-        ? Promise.all(pairs.map((p) => this.flightUnit(req, city, p, signal))).then((units) => {
-            const m = merge(units);
-            return m.ok
-              ? {
-                  ...m,
-                  options: m.options
-                    .sort((a, b) => a.price.amount - b.price.amount)
-                    .slice(0, MAX_FLIGHTS),
-                }
-              : m;
-          })
+        ? Promise.all(pairs.map((p) => this.flightUnit(req, city, p, signal))).then((units) =>
+            cheapestFlights(merge(units)),
+          )
         : reused(prior.flights),
       redo.has("hotel")
         ? Promise.all(pairs.map((p) => this.hotelUnit(req, city, p, signal))).then(merge)
@@ -188,14 +165,16 @@ export class SearchService {
     return { flights, hotels, activities, date_pairs: pairs };
   }
 
-  /** Warms the flight and hotel caches for every candidate date pair. Never throws. */
+  /** Warms the flight, hotel and activity caches for the requested trip. Never throws. */
   async prefetch(req: SearchRequest): Promise<void> {
     const city = cityById(req.destination);
-    if (!city) return;
-    const pairs = datePairs(req.depart, req.return, req.flex_days, this.now());
-    await Promise.allSettled(
-      pairs.flatMap((p) => [this.flightUnit(req, city, p), this.hotelUnit(req, city, p)]),
-    );
+    const pair = requestedPair(req, this.now());
+    if (!city || !pair) return;
+    await Promise.allSettled([
+      this.flightUnit(req, city, pair),
+      this.hotelUnit(req, city, pair),
+      this.activities(city),
+    ]);
   }
 
   /**

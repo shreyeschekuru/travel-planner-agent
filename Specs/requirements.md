@@ -57,12 +57,13 @@ Travellite plans whole trips, not individual bookings. The user enters trip deta
 
 **Acceptance Criteria:**
 ```
-✓ Fields: origin, destination, departure_date, return_date, date_flex_days,
+✓ Fields: origin, destination, departure_date, return_date,
   budget_usd (total trip), travelers, preferences[]
 ✓ Origin and destination use autocomplete against a known airport/city list
 ✓ return_date > departure_date; departure_date ≥ today; ≤ 365 days ahead
 ✓ budget_usd: 100–100,000; travelers: 1–9
-✓ date_flex_days: 0, 1 or 2 (default 0)
+✓ Exact dates only: trips are planned for the given departure and return dates
+  (flexible dates are deferred)
 ✓ preferences: multi-select from a fixed enum (no free text in MVP)
 ✓ Submit disabled until all required fields are valid
 ✓ Draft saved to extension storage on change; restored on reopen
@@ -76,7 +77,6 @@ interface VacationConfig {
   destination: CityId;
   departure_date: ISODate;
   return_date: ISODate;
-  date_flex_days: 0 | 1 | 2;
   budget_usd: number;
   travelers: number;
   preferences: Preference[];
@@ -109,8 +109,7 @@ type Preference = "beach" | "museums" | "food" | "nightlife" | "outdoors"
 **Acceptance Criteria:**
 ```
 ✓ Flights, hotels and activities searched in parallel
-✓ Flights searched across a date grid of ±date_flex_days; best 2–3 date pairs kept
-✓ Hotels searched for each kept date pair
+✓ Flights and hotels searched for the requested dates only (one date pair)
 ✓ Each provider call: 2.5 s timeout, ≤ 1 retry (429/5xx only, honoring retry-after)
 ✓ Per-provider circuit breaker; when open, serve cache or mark category degraded
 ✓ Every response validated against a schema; malformed items dropped and counted

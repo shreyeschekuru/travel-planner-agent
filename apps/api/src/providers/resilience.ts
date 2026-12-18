@@ -14,6 +14,21 @@ export interface ResilienceOptions {
   maxWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
+  /** Called after every HTTP attempt, for logging how long provider calls take. */
+  onCall?: (call: ProviderCall) => void;
+}
+
+/** One HTTP attempt to a provider. Holds no headers, query strings or bodies. */
+export interface ProviderCall {
+  provider: ProviderName;
+  method: HttpRequest["method"];
+  /** URL path only. */
+  path: string;
+  /** 1 for the first try, 2 for the retry. */
+  attempt: number;
+  outcome: Attempt["kind"];
+  status?: number;
+  ms: number;
 }
 
 type Attempt =
@@ -82,7 +97,17 @@ export class ResilientHttp {
         return fail("RATE_LIMIT", { detail: "shared token bucket empty" });
       }
 
+      const started = performance.now();
       const outcome = await this.attempt(req, signal);
+      this.opts.onCall?.({
+        provider: this.opts.provider,
+        method: req.method,
+        path: new URL(req.url).pathname,
+        attempt: attempt + 1,
+        outcome: outcome.kind,
+        ...(outcome.kind === "response" ? { status: outcome.res.status } : {}),
+        ms: Math.round(performance.now() - started),
+      });
       if (outcome.kind === "timeout") {
         // A timeout already spent the budget; retrying would blow the stage deadline.
         breaker.onFailure();

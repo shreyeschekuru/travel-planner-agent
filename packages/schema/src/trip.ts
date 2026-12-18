@@ -27,7 +27,6 @@ export const VacationConfigShape = z.object({
   destination: CityId,
   departure_date: ISODate,
   return_date: ISODate,
-  date_flex_days: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   budget_usd: z.number().min(MIN_BUDGET_USD).max(MAX_BUDGET_USD),
   travelers: z.number().int().min(1).max(MAX_TRAVELERS),
   preferences: z.array(Preference).max(Preference.options.length),
@@ -75,7 +74,7 @@ export function parseVacationConfig(input: unknown, now: Date = new Date()) {
 }
 
 export const Constraints = z.object({
-  dates: z.object({ depart: ISODate, return: ISODate, flex_days: z.number().int().min(0).max(2) }),
+  dates: z.object({ depart: ISODate, return: ISODate }),
   budget: z.object({
     total_usd: z.number().positive(),
     tolerance_pct: z.number().min(0).max(25),

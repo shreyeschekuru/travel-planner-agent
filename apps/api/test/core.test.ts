@@ -24,7 +24,6 @@ const config: VacationConfig = {
   destination: "lisbon-pt",
   departure_date: "2027-03-10",
   return_date: "2027-03-15",
-  date_flex_days: 0,
   budget_usd: 4000,
   travelers: 2,
   preferences: ["food", "museums"],
@@ -33,7 +32,7 @@ const config: VacationConfig = {
 describe("buildConstraints", () => {
   it("applies the design defaults", () => {
     expect(buildConstraints(config)).toEqual({
-      dates: { depart: "2027-03-10", return: "2027-03-15", flex_days: 0 },
+      dates: { depart: "2027-03-10", return: "2027-03-15" },
       budget: { total_usd: 4000, tolerance_pct: 5 },
       flight: { max_stops: 1 },
       hotel: { min_rating: 3.5 },

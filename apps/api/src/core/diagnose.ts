@@ -15,7 +15,6 @@ export interface TripContext {
   cityName: string;
   depart: string;
   return: string;
-  flexDays: number;
   travelers: number;
 }
 
@@ -40,15 +39,13 @@ function day(iso: string) {
   };
 }
 
-/** "Nov 15–17", "Nov 30–Dec 2", with "(± 2 days)" for flexible dates. */
-export function dateRange(depart: string, ret: string, flexDays = 0): string {
+/** "Nov 15–17", "Nov 30–Dec 2". */
+export function dateRange(depart: string, ret: string): string {
   const a = day(depart);
   const b = day(ret);
-  const range =
-    a.month === b.month
-      ? `${a.month} ${a.date}–${b.date}`
-      : `${a.month} ${a.date}–${b.month} ${b.date}`;
-  return flexDays ? `${range} (± ${plural(flexDays, "day")})` : range;
+  return a.month === b.month
+    ? `${a.month} ${a.date}–${b.date}`
+    : `${a.month} ${a.date}–${b.month} ${b.date}`;
 }
 
 const NOUN: Record<OptionCategory, string> = {
@@ -69,7 +66,7 @@ export function providerFailure(
   t: TripContext,
 ): Diagnosis {
   const base = { category };
-  const dates = dateRange(t.depart, t.return, t.flexDays);
+  const dates = dateRange(t.depart, t.return);
   switch (kind) {
     case "NOT_FOUND":
       return {
@@ -191,7 +188,7 @@ export function noFlights(flights: FlightOption[], c: Constraints, t: TripContex
               `No flights landing by ${f.latest_arrive} (the earliest arrival is ${all.map((o) => hhmm(o.attrs.arrive_at)).sort()[0]})`,
           },
     ],
-    `No flights found from ${t.origin} to ${t.cityName} for ${dateRange(t.depart, t.return, t.flexDays)}.`,
+    `No flights found from ${t.origin} to ${t.cityName} for ${dateRange(t.depart, t.return)}.`,
     "flights",
   );
   return { code: "NOT_FOUND", message, retryable: false, refinable: true, category: "flight" };
@@ -235,7 +232,7 @@ export function noHotels(hotels: HotelOption[], c: Constraints, t: TripContext):
             },
           },
     ],
-    `No hotels available in ${t.cityName} for ${dateRange(t.depart, t.return, t.flexDays)}.`,
+    `No hotels available in ${t.cityName} for ${dateRange(t.depart, t.return)}.`,
     "hotels",
   );
   return { code: "NOT_FOUND", message, retryable: false, refinable: true, category: "hotel" };

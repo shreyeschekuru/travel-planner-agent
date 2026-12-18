@@ -81,7 +81,6 @@ describe("validateDraft", () => {
       destination: "lisbon-pt",
       departure_date: "2027-03-10",
       return_date: "2027-03-15",
-      date_flex_days: 0,
       travelers: 2,
     });
     expect(prefetchRequest({ ...valid, destination: "" }, NOW)).toBeNull();
